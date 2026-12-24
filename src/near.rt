@@ -3,15 +3,34 @@
 use std::vec::Vec;
 
 /// The runs of three characters of a word, with two blanks before it and one
-/// after, sorted and without repeats. Each is one number, 21 bits a character.
-/// The start counts for more than the end, because typing errors and endings
+/// after. Made by `trigrams`, compared by `likeness`.
+#[derive(Drop, Clone, PartialEq, Eq, Debug)]
+pub struct Trigrams {
+    /// Sorted and without repeats, each one number with 21 bits a character.
+    runs: Vec<u64>,
+}
+
+impl Trigrams {
+    /// How many different ones there are.
+    #[total]
+    pub fn len(&self) -> usize {
+        self.runs.len()
+    }
+
+    #[total]
+    pub fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+}
+
+/// The trigrams of a word, which should be in lower case. The start counts for more than the end, because typing errors and endings
 /// are mostly found later in a word.
 #[total]
-pub fn trigrams(word: &str) -> Vec<u64> {
+pub fn trigrams(word: &str) -> Trigrams {
     let mut all: Vec<u64> = Vec::new();
     let mut two: u64 = (32 << 21) | 32;
     if word.len() == 0 {
-        return all;
+        return Trigrams { runs: all };
     }
     for c in word.chars() {
         two = push(&mut all, two, c as u64);
@@ -28,7 +47,7 @@ pub fn trigrams(word: &str) -> Vec<u64> {
             out.push(t);
         }
     }
-    out
+    Trigrams { runs: out }
 }
 
 /// Adds the run that ends in `c`, and gives the last two characters.
@@ -40,9 +59,14 @@ fn push(all: &mut Vec<u64>, two: u64, c: u64) -> u64 {
 }
 
 /// How much two sets of trigrams have in common, from 0 to 1000: twice the
-/// shared ones over all of both (Dice). Takes them as `trigrams` gives them.
+/// shared ones over all of both (Dice).
 #[total]
-pub fn likeness(one: &Vec<u64>, other: &Vec<u64>) -> u32 {
+pub fn likeness(one: &Trigrams, other: &Trigrams) -> u32 {
+    shared_part(&one.runs, &other.runs)
+}
+
+#[total]
+fn shared_part(one: &Vec<u64>, other: &Vec<u64>) -> u32 {
     let mut shared: u64 = 0;
     let mut i: usize = 0;
     let mut j: usize = 0;

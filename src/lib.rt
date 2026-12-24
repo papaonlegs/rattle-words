@@ -13,9 +13,13 @@ mod near;
 mod split;
 mod stem;
 
-pub use near::{likeness, trigrams};
+pub use near::{Trigrams, likeness, trigrams};
 pub use split::{Kind, MAX_TERM, Options, Term, terms};
 pub use stem::{is_common, stem};
+
+/// Goes up when the same text may give other terms than before. An index that is
+/// kept on disk should keep this number, and be built again when it differs.
+pub const RULES: u32 = 1;
 
 /// About how many tokens a language model would count. A rule of thumb, one
 /// token for four bytes of ASCII and one for every other character, rounded up.

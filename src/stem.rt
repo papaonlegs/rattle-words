@@ -59,14 +59,14 @@ fn is_short(word: &str) -> bool {
 }
 
 /// What "-ed" or "-ing" was added to: "stopp" to "stop", "not" to "note",
-/// "queu" to "queue"; "add", "call", "miss" and "buzz" stay.
+/// "queu" to "queue"; "add", "call", "miss", "buzz" and "diff" stay.
 #[total]
 fn mend(word: &str) -> String {
     let bytes = word.as_bytes();
     let n = bytes.len();
     if n >= 4 {
         let last = bytes[n - 1];
-        if last == bytes[n - 2] && !is_vowel(last) && last != 108 && last != 115 && last != 122 {
+        if last == bytes[n - 2] && !is_vowel(last) && last != 102 && last != 108 && last != 115 && last != 122 {
             match word.get(..n - 1) {
                 Some(w) => return String::from(w),
                 None => {}
@@ -79,11 +79,11 @@ fn mend(word: &str) -> String {
     String::from(word)
 }
 
-/// Plurals: "policies" to "policy", "stores" to "store".
+/// Plurals: "policies" to "policy", "ties" to "tie", "stores" to "store".
 #[total]
 fn singular(word: &str) -> String {
     match word.strip_suffix("ies") {
-        Some(front) => return if front.len() >= 2 { with(front, "y") } else { String::from(word) },
+        Some(front) => return with(front, if front.len() >= 2 { "y" } else { "ie" }),
         None => {}
     }
     for end in ["sses", "shes", "ches", "xes", "zzes"].iter() {
@@ -107,7 +107,7 @@ fn singular(word: &str) -> String {
 #[total]
 fn present(word: &str) -> String {
     match word.strip_suffix("ied") {
-        Some(front) => return if front.len() >= 2 { with(front, "y") } else { String::from(word) },
+        Some(front) => return with(front, if front.len() >= 2 { "y" } else { "ie" }),
         None => {}
     }
     if word.ends_with("eed") || word == "embed" {
@@ -151,6 +151,11 @@ pub fn stem(word: &str) -> String {
     }
     let one = singular(word);
     let plain = present(one.as_str());
+    match plain.as_str().strip_suffix("ie") {
+        // "cookie" is what "cookies" comes from, and "policies" looks the same.
+        Some(front) => return if front.len() >= 2 { with(front, "y") } else { plain },
+        None => {}
+    }
     match plain.as_str().strip_suffix("e") {
         Some(front) => {
             if beats(front) > 0 && !is_short(front) {
@@ -169,7 +174,13 @@ pub fn stem(word: &str) -> String {
 }
 
 /// Words the rules get wrong, and that notes about code are full of.
-const ODD: [(&str, &str); 5] = [("use", "us"), ("uses", "us"), ("ids", "id"), ("apis", "api"), ("clis", "cli")];
+const ODD: [(&str, &str); 19] = [
+    ("uses", "use"), ("used", "use"), ("using", "use"), ("ids", "id"),
+    ("uis", "ui"), ("apis", "api"), ("clis", "cli"), ("guis", "gui"),
+    ("wikis", "wiki"), ("cpus", "cpu"), ("gpus", "gpu"), ("menus", "menu"),
+    ("locale", "locale"), ("locales", "locale"), ("paste", "paste"), ("pastes", "paste"),
+    ("pasted", "paste"), ("pasting", "paste"), ("quite", "quite"),
+];
 
 const COMMON: [&str; 62] = [
     "a", "about", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "can", "could", "did", "do", "does",

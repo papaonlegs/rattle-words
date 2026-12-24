@@ -143,13 +143,16 @@ fn splitting(t: &mut Tally) {
     t.gives("rattle-journal", "rattl journal =rattle-journal");
     t.gives("Rattle Journal", "rattl journal");
     t.gives("store.snap.new.", "store snap new =store-snap-new");
-    t.gives("0.3.0 v0.3.0", "0 3 0 =0-3-0 v0 3 0 =0-3-0");
-    t.gives("v2 is", "v2 (is)");
+    t.gives("0.3.0 v0.3.0", "0 3 0 =0-3-0 0 3 0 =0-3-0");
+    t.gives("v2 is v8-engine moult-V1.2 v3.", "v2 (is) v8 engin =v8-engine moult 1 2 =moult-1-2 v3");
+    t.gives("APIs URLs getURLs", "api url +get +url geturl");
     t.gives("--or-burst PR #85", "(or) burst =or-burst pr 85");
     t.gives("GitHub HTTPServer", "+git +hub github +http +server httpserver");
     t.gives("iPhone PRs", "iphon pr");
     t.gives("RattleJournal_x", "+rattl +journal rattlejournal x =rattlejournal-x");
     t.gives("/home/me/work-dir/notes.md", "home (me) work dir =work-dir note md =notes-md");
+    t.gives("can't isn't he'll we've I'd", "(can) isn he (we) (i)");
+    t.gives("ΟΔΟΣ", "οδοσ");
     t.gives("the store's kettles won\u{2019}t boil", "(the) store kettl won boil");
     t.gives("a--b a_-b a- b", "(a) b (a) b (a) b");
     t.gives("fe80fa56 c95-ab3", "fe80fa56 c95 ab3 =c95-ab3");
@@ -176,6 +179,9 @@ fn lengths(t: &mut Tally) {
         long.push('k');
     }
     t.check(terms(long.as_str(), &Options::all()).len() == 1, "a word of 100 bytes is a term");
+    let mut plural = long.clone();
+    plural.push('s');
+    t.check(terms(plural.as_str(), &Options::all()).is_empty(), "the length counts before the ending goes");
     long.push('k');
     t.check(terms(long.as_str(), &Options::all()).is_empty(), "one of 101 is left out");
     long.push_str("-end");
@@ -191,7 +197,7 @@ fn spans(t: &mut Tally) {
         cut.push_str(text.get(term.start..term.end).unwrap_or("?"));
         cut.push('|');
     }
-    t.check(cut.as_str() == "Say|Rattle|Journal|Rattle_Journal|v0|3|0|v0.3.0|Git|Hub|GitHub|", "each term's span is where it was written");
+    t.check(cut.as_str() == "Say|Rattle|Journal|Rattle_Journal|0|3|0|0.3.0|Git|Hub|GitHub|", "each term's span is where it was written");
     let mut dice = Dice { now: 88172645463325252 };
     let mut good: u32 = 0;
     let mut many: usize = 0;
@@ -246,21 +252,49 @@ fn stems(t: &mut Tally) {
     t.check(same_stem(&["pr", "prs"]) && same_stem(&["api", "apis"]) && same_stem(&["id", "ids"]) && same_stem(&["url", "urls"]), "pr, prs; api, apis; id, ids; url, urls");
     let differ = [("note", "not"), ("plane", "plan"), ("here", "her"), ("care", "car")];
     t.check(differ.iter().all(|(a, b)| stem(*a) != stem(*b)), "note isn't not, plane isn't plan, here isn't her, care isn't car");
-    let apart = [("string", "str"), ("status", "statu"), ("this", "thi"), ("bus", "bu"), ("red", "r"), ("process", "proces"), ("speed", "spe")];
-    t.check(apart.iter().all(|(a, b)| stem(*a).as_str() != *b), "string, status, this, bus, red, process and speed keep their ends");
+    t.check(same_stem(&["cookie", "cookies"]) && same_stem(&["die", "dies", "died"]) && same_stem(&["tie", "ties", "tied"]), "cookie, cookies; die, dies, died; tie, ties, tied");
+    t.check(same_stem(&["diff", "diffs", "diffed", "diffing"]) && same_stem(&["gpu", "gpus"]) && same_stem(&["wiki", "wikis"]) && same_stem(&["menu", "menus"]), "diff, diffed; gpu, gpus; wiki, wikis; menu, menus");
+    let apart = [("local", "locale"), ("past", "paste"), ("past", "pasted"), ("quit", "quite"), ("us", "use"), ("us", "used")];
+    t.check(apart.iter().all(|(a, b)| stem(*a) != stem(*b)), "local isn't locale, past isn't pasted, quit isn't quite, us isn't use");
+    let whole = ["string", "status", "this", "bus", "red", "process", "speed", "note", "use", "thing", "class", "focus", "need", "store", "embed", "tree", "us"];
+    t.check(whole.iter().all(|w| stem(*w).as_str() == *w), "string, status, this, process, speed and others stay as they are");
+    let exact = [("merging", "merg"), ("policies", "policy"), ("released", "releas"), ("stopped", "stop"), ("queued", "queue"), ("controlled", "control"), ("changes", "chang")];
+    t.check(exact.iter().all(|(a, b)| stem(*a).as_str() == *b), "merg, policy, releas, stop, queue, control, chang");
     t.check(stem("sha256s").as_str() == "sha256s" && stem("cafés").as_str() == "cafés" && stem("").as_str() == "", "what isn't a to z stays as it is");
     t.check(stem("evening") == stem("even"), "known: evening meets even");
     t.check(is_common("the") && is_common("where") && !is_common("not") && !is_common("never") && !is_common(""), "the and where are common, not and never aren't");
 }
 
+/// The different runs of three characters, found the slow way.
+fn slow_runs(word: &str) -> Vec<(char, char, char)> {
+    let mut all: Vec<char> = Vec::new();
+    all.push(' ');
+    all.push(' ');
+    for c in word.chars() {
+        all.push(c);
+    }
+    all.push(' ');
+    let mut out: Vec<(char, char, char)> = Vec::new();
+    for three in all.windows(3) {
+        match (three.first(), three.get(1), three.get(2)) {
+            (Some(&a), Some(&b), Some(&c)) => {
+                if !out.contains(&(a, b, c)) {
+                    out.push((a, b, c));
+                }
+            }
+            _ => {}
+        }
+    }
+    if word.is_empty() { Vec::new() } else { out }
+}
+
 /// Dice by the definition, looking at every pair.
-fn slow_likeness(one: &Vec<u64>, other: &Vec<u64>) -> u64 {
+fn slow_likeness(one: &str, other: &str) -> u64 {
+    let (one, other) = (slow_runs(one), slow_runs(other));
     let mut shared: u64 = 0;
     for a in one.iter() {
-        for b in other.iter() {
-            if a == b {
-                shared = shared.saturating_add(1);
-            }
+        if other.contains(a) {
+            shared = shared.saturating_add(1);
         }
     }
     let both = (one.len() as u64).saturating_add(other.len() as u64);
@@ -274,14 +308,14 @@ fn near(t: &mut Tally) {
     t.check(trigrams("").is_empty() && like("", "") == 0 && like("", "store") == 0, "nothing is like nothing");
     t.check(trigrams("aaaa").len() == 4, "repeats count once");
     t.check(like("journal", "journal") == 1000, "a word is wholly like itself");
-    t.check(like("jurnal", "journal") > 500 && like("jurnal", "journal") > like("jurnal", "burst"), "a typing error stays near");
+    t.check(like("jurnal", "journal") == 666 && like("jurnal", "journal") > like("jurnal", "burst"), "a typing error stays near");
     t.check(like("abc", "xyz") == 0, "words with nothing in common are at 0");
     let mut dice = Dice { now: 362436069 };
     let mut same: u32 = 0;
     for _ in 0..3000 {
-        let a = trigrams(scrap_text(&mut dice).as_str());
-        let b = trigrams(scrap_text(&mut dice).as_str());
-        if likeness(&a, &b) as u64 == slow_likeness(&a, &b) && likeness(&a, &b) == likeness(&b, &a) {
+        let (one, other) = (scrap_text(&mut dice), scrap_text(&mut dice));
+        let (a, b) = (trigrams(one.as_str()), trigrams(other.as_str()));
+        if likeness(&a, &b) as u64 == slow_likeness(one.as_str(), other.as_str()) && likeness(&a, &b) == likeness(&b, &a) {
             same = same.saturating_add(1);
         }
     }

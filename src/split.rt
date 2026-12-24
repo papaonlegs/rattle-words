@@ -103,6 +103,11 @@ fn push_lower(out: &mut String, c: char) {
         out.push(c.to_ascii_lowercase());
         return;
     }
+    // Greek has a second small sigma for the end of a word.
+    if c == '\u{3c2}' {
+        out.push('\u{3c3}');
+        return;
+    }
     let mut lower = c.to_lowercase();
     for _ in 0..3 {
         match lower.next() {
@@ -160,6 +165,7 @@ fn add(out: &mut Found, text: String, start: usize, end: usize, kind: Kind, comm
 
 /// Where a word written `LikeThis` or `HTTPServer` falls into pieces: the
 /// places where a new piece starts. Empty if a piece would be a single letter.
+/// The "s" of `getURLs` belongs to its last piece.
 #[total]
 fn humps(word: &str) -> Vec<usize> {
     let mut out: Vec<usize> = Vec::new();
@@ -173,8 +179,10 @@ fn humps(word: &str) -> Vec<usize> {
                 Some(&b) => b,
                 None => 0,
             };
+            let plural = after == 115 && at.saturating_add(2) == bytes.len();
             let starts = here.is_ascii_uppercase()
-                && (before.is_ascii_lowercase() || (before.is_ascii_uppercase() && after.is_ascii_lowercase()));
+                && (before.is_ascii_lowercase()
+                    || (before.is_ascii_uppercase() && after.is_ascii_lowercase() && !plural));
             if starts {
                 if at.saturating_sub(last) < 2 {
                     return Vec::new();
@@ -199,7 +207,10 @@ fn add_word(out: &mut Found, text: &str, start: usize, end: usize, options: &Opt
         Some(w) => w,
         None => return,
     };
-    if options.pieces && word.len() <= MAX_TERM {
+    if word.len() > MAX_TERM {
+        return;
+    }
+    if options.pieces {
         let mut starts = humps(word);
         if starts.len() > 0 {
             starts.push(word.len());
@@ -233,11 +244,23 @@ fn is_clitic(text: &str) -> bool {
     text == "s" || text == "t" || text == "d" || text == "m" || text == "ll" || text == "re" || text == "ve"
 }
 
-/// Whether a word is "v" and a number, as at the front of `v0.3.0`.
+/// Whether the word at `at..end` is the front of a version such as `v0.3.0`: a
+/// "v" and a number, with a dot and a digit after it.
 #[total]
-fn is_version(word: &str) -> bool {
-    let bytes = word.as_bytes();
-    if bytes.len() < 2 || bytes[0] != 118 {
+fn is_version(text: &str, at: usize, end: usize) -> bool {
+    let bytes = match text.get(at..end) {
+        Some(word) => word.as_bytes(),
+        None => return false,
+    };
+    if bytes.len() < 2 || (bytes[0] != 118 && bytes[0] != 86) {
+        return false;
+    }
+    let goes_on = char_at(text, end) == Some('.')
+        && match char_at(text, end.saturating_add(1)) {
+            Some(c) => c.is_ascii_digit(),
+            None => false,
+        };
+    if !goes_on {
         return false;
     }
     for &b in bytes.iter().skip(1) {
@@ -300,22 +323,18 @@ pub fn terms(text: &str, options: &Options) -> Vec<Term>
             if end <= at || end > text.len() {
                 break;
             }
-            add_word(&mut out, text, at, end, options);
+            // `v0.3.0` and `0.3.0` are the same version.
+            let from = if is_version(text, at, end) { next } else { at };
+            add_word(&mut out, text, from, end, options);
             if words == 0 {
-                name_start = at;
+                name_start = from;
             } else {
                 name.push('-');
             }
             if name.len() <= MAX_TERM {
-                let low = match text.get(at..end) {
-                    Some(w) => lower(w),
-                    None => String::new(),
-                };
-                // `v0.3.0` and `0.3.0` are the same name.
-                let digits = if words == 0 && is_version(low.as_str()) { low.as_str().get(1..) } else { None };
-                match digits {
-                    Some(d) => name.push_str(d),
-                    None => name.push_str(low.as_str()),
+                match text.get(from..end) {
+                    Some(word) => name.push_str(lower(word).as_str()),
+                    None => {}
                 }
             }
             words = words.saturating_add(1);

@@ -32,7 +32,7 @@ What comes out, with names marked `=`, pieces `+`, and common words in brackets:
 | `rattle_journal`, `rattle-journal` | `rattl` `journal` `=rattle-journal` |
 | `Rattle Journal` | `rattl` `journal` |
 | `store.snap.new` | `store` `snap` `new` `=store-snap-new` |
-| `v0.3.0` | `v0` `3` `0` `=0-3-0` |
+| `v0.3.0`, `0.3.0` | `0` `3` `0` `=0-3-0` |
 | `GitHub` | `+git` `+hub` `github` |
 | `--or-burst PR #85` | `(or)` `burst` `=or-burst` `pr` `85` |
 | `the store's kettles` | `(the)` `store` `kettl` |
@@ -48,20 +48,26 @@ What comes out, with names marked `=`, pieces `+`, and common words in brackets:
 | `trigrams(word)`, `likeness(a, b)` | How alike two words are, from 0 to 1000 |
 | `estimate_tokens(text)` | About how many tokens a language model would count |
 
+| `RULES` | A number that goes up when the same text may give other terms |
+
 **Index and query with the same options.** A search should ask for the `Word`s,
 and let names and pieces only add to the score: a text that says "github" has no
-piece `git`.
+piece `git`. The price is that a search that insists on every word doesn't find
+`RattleJournal` by `rattle_journal`, or the other way round. Fall back to any word.
+
+**An index on disk should keep `RULES`** and be built again when it changes.
 
 ## Decisions worth knowing about
 
 - `-`, `_` and `.` join words into a name, one at a time and with nothing else
   between. `/` doesn't, so a path gives its folders and file names.
-- Names are written with hyphens and are not stemmed. A `v` in front of a version
-  is dropped from the name.
+- Names are written with hyphens and are not stemmed. The `v` of `v0.3.0` is
+  dropped; that of `v2` and `v8-engine`, without a dot and a digit, is not.
 - The stemmer takes off plurals, `-ed`, `-ing` and most final `e`s, from words of
   plain a to z. Short words keep the `e` (Porter's rule), so "note" isn't "not".
   Stems are for comparing, not for showing.
-- Common words are marked, not dropped. "Not", "no" and "never" aren't among them.
+- Common words are marked, not dropped. "Not", "no" and "never" aren't among them. The ending of "can't" is dropped like the
+  one of "it's", so "can't build" and "can build" give the same words.
 - A term longer than 100 bytes is left out.
 
 ## What is proven, and what is only tested
@@ -77,22 +83,24 @@ piece `git`.
 It is proved by a check at run time in the one function that adds a term. A term
 in the wrong place would be left out, and only the tests say that none is.
 
-**Tested:** everything about which words come out. `tests/cases` runs 57 cases,
-among them 20,000 made-up texts against a second, slower splitter, and
-`likeness` against its definition. Eleven planted bugs were tried. Two did not
-build, because the proof failed, and the tests caught the other nine.
+**Tested:** everything about which words come out. `tests/cases` runs 65 cases,
+among them 20,000 made-up texts whose spans are checked, 20,000 in ASCII against a
+second, slower splitter (whole words only), and `likeness` against its definition. Fifteen planted bugs were tried. Two did not
+build, because the proof failed, and the tests caught the other thirteen.
 
 ## Limits
 
+- Builds for x86-64 Linux only, as its `targets` line says.
 - English endings only. Text in other scripts is split at what isn't a letter or
-  digit, so a run of Chinese or Japanese is one long word.
+  digit, so a run of Chinese or Japanese is one long word, and Hindi words break
+  at some of their signs.
 - Accents are kept: "café" and "cafe" differ. So do the two ways Unicode has of
   writing an "é", because nothing is normalised, and the one with a separate
   accent is split there.
 - Irregular forms don't meet ("wrote", "write"), and a few unrelated words do
-  ("evening", "even").
+  ("evening" and "even", "united" and "unit").
 - `estimate_tokens` is a rule of thumb, and no model's tokeniser.
-- It split 3 MB of source and documents in 0.15 s on a Xeon 8581C.
+- It split 3 MB of source and documents in 0.16 s on a Xeon 8581C.
 
 ## Building
 

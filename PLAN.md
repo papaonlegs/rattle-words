@@ -10,7 +10,7 @@ names, paths, flags, versions, commit ids and plain English. Pure, `#![total]`.
 | Text | Words | Also |
 |---|---|---|
 | `rattle_journal`, `rattle-journal` | `rattl`, `journal` | the name `rattle-journal` |
-| `store.snap.new`, `0.3.0`, `v0.3.0` | the parts | `store-snap-new`, `0-3-0` |
+| `store.snap.new`, `0.3.0`, `v0.3.0` | the parts, without the `v` | `store-snap-new`, `0-3-0` |
 | `GitHub`, `HTTPServer` | `github`, `httpserver` | pieces `git`, `hub`; `http`, `server` |
 | `--or-burst`, `PR #85` | `or`, `burst`; `pr`, `85` | the name `or-burst` |
 | `the store's kettles` | `the`, `store`, `kettl` | |
@@ -48,4 +48,5 @@ for the contract; trigram likeness against a slow version; planted bugs.
 
 - The stemmer joins unrelated words (evening, even). Accepted, listed.
 - The contract may need facts about characters that std doesn't state. Then the
-  bounds are checked at run time in one place, and the README says so.
+  bounds are checked at run time in one place, and the README says so. (That is
+  how it was done: one type, one function that adds to it, a proved invariant.)
