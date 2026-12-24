@@ -1,0 +1,12 @@
+-- What the contracts of rattle_words speak of. Read this file to know what they promise.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.rattle_words.types use split-Term
+from std.List use List, [], ◌∷◌
+
+-- Each term starts before it ends, no term ends before the one in front of it (or before
+-- `low`), and none ends after `high`.
+abbrev pub Fits : (low high : ℕ) → List split-Term → Type 0
+Fits low high [] = low ≤ high
+Fits low high (term ∷ rest) =
+    (term.start < term.end) × (low ≤ term.end) × Fits term.end high rest

@@ -1,0 +1,24 @@
+-- Terms that fit still fit under a higher bound, and after one more at the end.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.rattle_words.types use split-Term
+from Rattle.rattle_words.specs use Fits
+from std.List use List, [], ◌++◌, ◌∷◌
+
+pub fits-wider : (low high more : ℕ) (terms : List split-Term)
+    → high ≤ more
+    → Fits low high terms
+    → Fits low more terms
+fits-wider low high more [] wider fits = omega only (wider, fits)
+fits-wider low high more (term ∷ rest) wider (some_text, after, fits) =
+    (some_text, after, fits-wider term.end high more rest wider fits)
+
+pub fits-one-more : (low high : ℕ) (terms : List split-Term) (term : split-Term)
+    → term.start < term.end
+    → high ≤ term.end
+    → Fits low high terms
+    → Fits low term.end (terms ++ term ∷ [])
+fits-one-more low high [] term some_text after fits =
+    (some_text, omega only (after, fits), omega)
+fits-one-more low high (first ∷ rest) term some_text after (here, there, fits) =
+    (here, there, fits-one-more first.end high rest term some_text after fits)

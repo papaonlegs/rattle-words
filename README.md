@@ -1,0 +1,110 @@
+# rattle-words
+
+Text into search terms, for [Rattle](https://github.com/anthropics/rattle): the
+step in front of a search index, made for text that talks about code. Words,
+identifiers and their parts, light English stemming, trigrams for "did you
+mean", and a rough token count. Pure and total; it does no IO.
+
+> **Status: experimental.** Proved total and panic-free, and the places of the
+> terms are proved. Which words come out is tested, not proved. No outside
+> review yet.
+
+## Use
+
+```starlark
+bazel_dep(name = "rattle_words", version = "0.1.0")
+```
+
+```rattle
+use rattle_words::{Kind, Options, likeness, terms, trigrams};
+
+for term in terms("Rattle_Journal's v0.3.0", &Options::all()).iter() {
+    // term.text, term.kind, term.common, and the bytes term.start..term.end
+}
+
+likeness(&trigrams("jurnal"), &trigrams("journal")); // 533, of 1000
+```
+
+What comes out, with names marked `=`, pieces `+`, and common words in brackets:
+
+| Text | Terms |
+|---|---|
+| `rattle_journal`, `rattle-journal` | `rattl` `journal` `=rattle-journal` |
+| `Rattle Journal` | `rattl` `journal` |
+| `store.snap.new` | `store` `snap` `new` `=store-snap-new` |
+| `v0.3.0` | `v0` `3` `0` `=0-3-0` |
+| `GitHub` | `+git` `+hub` `github` |
+| `--or-burst PR #85` | `(or)` `burst` `=or-burst` `pr` `85` |
+| `the store's kettles` | `(the)` `store` `kettl` |
+
+## API
+
+| Call | What it does |
+|---|---|
+| `terms(text, options)` | The terms, in the order in which they end |
+| `Options { stem, common, pieces, names }` | Each can be turned off; `Options::all()` has them all on |
+| `stem(word)` | One lower-case word without its ending |
+| `is_common(word)` | Whether it is one of 62 words like "the" |
+| `trigrams(word)`, `likeness(a, b)` | How alike two words are, from 0 to 1000 |
+| `estimate_tokens(text)` | About how many tokens a language model would count |
+
+**Index and query with the same options.** A search should ask for the `Word`s,
+and let names and pieces only add to the score: a text that says "github" has no
+piece `git`.
+
+## Decisions worth knowing about
+
+- `-`, `_` and `.` join words into a name, one at a time and with nothing else
+  between. `/` doesn't, so a path gives its folders and file names.
+- Names are written with hyphens and are not stemmed. A `v` in front of a version
+  is dropped from the name.
+- The stemmer takes off plurals, `-ed`, `-ing` and most final `e`s, from words of
+  plain a to z. Short words keep the `e` (Porter's rule), so "note" isn't "not".
+  Stems are for comparing, not for showing.
+- Common words are marked, not dropped. "Not", "no" and "never" aren't among them.
+- A term longer than 100 bytes is left out.
+
+## What is proven, and what is only tested
+
+**Proven**, for every input:
+
+- Every function ends, and none panics, overflows or reads out of bounds
+  (`#![total(derives)]`).
+- Every term starts before it ends and lies inside the text, and no term ends
+  before the one in front of it. It is the contract of `terms`, stated in
+  `specs/Lib.antt`.
+
+It is proved by a check at run time in the one function that adds a term. A term
+in the wrong place would be left out, and only the tests say that none is.
+
+**Tested:** everything about which words come out. `tests/cases` runs 57 cases,
+among them 20,000 made-up texts against a second, slower splitter, and
+`likeness` against its definition. Eleven planted bugs were tried. Two did not
+build, because the proof failed, and the tests caught the other nine.
+
+## Limits
+
+- English endings only. Text in other scripts is split at what isn't a letter or
+  digit, so a run of Chinese or Japanese is one long word.
+- Accents are kept: "café" and "cafe" differ. So do the two ways Unicode has of
+  writing an "é", because nothing is normalised, and the one with a separate
+  accent is split there.
+- Irregular forms don't meet ("wrote", "write"), and a few unrelated words do
+  ("evening", "even").
+- `estimate_tokens` is a rule of thumb, and no model's tokeniser.
+- It split 3 MB of source and documents in 0.15 s on a 2024 Intel server.
+
+## Building
+
+The module depends on `rattle` alone. Point it at a bootstrapped Rattle checkout,
+for example with `--override_module=rattle=/path/to/rattle/rattle` or a
+`local_path_override` in your root module, and include the registry:
+
+```
+common --registry=https://rattle-registry-261221.web.app
+common --registry=https://bcr.bazel.build
+```
+
+## Licence
+
+MIT.

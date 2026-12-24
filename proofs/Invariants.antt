@@ -1,8 +1,8 @@
-from RattleGenerated.Prelude use ThisTarget, ⊤
+from RattleGenerated.Prelude use ThisTarget, ◌≡◌, ⊤
 mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from Prim.Native.Nat use ◌+◌, ◌-◌
 from native.List use length
-from Rattle.rattle_words.crate.given {𝓁} use split-word_end-given, split-terms-given, near-likeness-given
+from Rattle.rattle_words.crate.given {𝓁} use split-word_end-given, split-terms-given, split-add_word-given, near-likeness-given
 
 abbrev pub split-word_end : split-word_end-given
 split-word_end = record {
@@ -12,8 +12,13 @@ split-word_end = record {
 
 abbrev pub split-terms : split-terms-given
 split-terms = record {
-  loop-at = λ now. ⊤;
+  loop-at = λ now. now.out.len ≡ length now.text.now;
   loop-at-measure = λ now. length now.text.now - now.at;
+}
+
+abbrev pub split-add_word : split-add_word-given
+split-add_word = record {
+  loop-to = λ now. now.out.old.len ≡ now.args.out.old.len;
 }
 
 abbrev pub near-likeness : near-likeness-given

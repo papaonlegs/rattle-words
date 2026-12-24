@@ -121,12 +121,40 @@ fn lower(text: &str) -> String {
     out
 }
 
-/// Adds a term, unless it is empty, too long, or its place makes no sense.
-/// Every term goes through here, so this is where `start < end <= len` holds.
+/// The terms found so far in a text of `len` bytes. The ghost fields are what
+/// `terms` promises about places, so only `add` has to be right about them.
+#[derive(Drop)]
+struct Found {
+    len: usize,
+    /// Where the last term ends.
+    high: usize,
+    list: Vec<Term>,
+    ghost fits: { specs.Fits 0 high list },
+    ghost within: { high ≤ len },
+}
+
+impl Found {
+    #[total]
+    fn into_list(self) -> Vec<Term>
+        ensures { specs.Fits 0 self.len result }
+    {
+        self.list
+    }
+}
+
+/// Adds a term, unless it is empty or too long. One that starts after its end,
+/// or ends before the last one or after the text, would be left out too; the
+/// callers never make one.
 #[total]
-fn add(out: &mut Vec<Term>, len: usize, text: String, start: usize, end: usize, kind: Kind, common: bool) {
-    if start < end && end <= len && text.len() > 0 && text.len() <= MAX_TERM {
-        out.push(Term { text: text, start: start, end: end, kind: kind, common: common });
+fn add(out: &mut Found, text: String, start: usize, end: usize, kind: Kind, common: bool)
+    ensures { out.new.len ≡ out.old.len }
+{
+    if text.is_empty() || text.len() > MAX_TERM {
+        return;
+    }
+    if start < end && out.high <= end && end <= out.len {
+        out.list.push(Term { text: text, start: start, end: end, kind: kind, common: common });
+        out.high = end;
     }
 }
 
@@ -164,7 +192,9 @@ fn humps(word: &str) -> Vec<usize> {
 
 /// Gives the pieces of the word at `start..end`, and then the word.
 #[total]
-fn add_word(out: &mut Vec<Term>, text: &str, start: usize, end: usize, options: &Options) {
+fn add_word(out: &mut Found, text: &str, start: usize, end: usize, options: &Options)
+    ensures { out.new.len ≡ out.old.len }
+{
     let word = match text.get(start..end) {
         Some(w) => w,
         None => return,
@@ -179,7 +209,7 @@ fn add_word(out: &mut Vec<Term>, text: &str, start: usize, end: usize, options: 
                     Some(piece) => {
                         let low = lower(piece);
                         let term = if options.stem { stem(low.as_str()) } else { low };
-                        add(out, text.len(), term, start.saturating_add(from), start.saturating_add(to), Kind::Piece, false);
+                        add(out, term, start.saturating_add(from), start.saturating_add(to), Kind::Piece, false);
                     }
                     None => {}
                 }
@@ -193,7 +223,7 @@ fn add_word(out: &mut Vec<Term>, text: &str, start: usize, end: usize, options: 
         return;
     }
     let term = if options.stem && !common { stem(low.as_str()) } else { low };
-    add(out, text.len(), term, start, end, Kind::Word, common);
+    add(out, term, start, end, Kind::Word, common);
 }
 
 /// Whether what stands after an apostrophe is an English ending, as in "it's"
@@ -221,8 +251,10 @@ fn is_version(word: &str) -> bool {
 /// The terms of a text, in the order in which they end: a word after its
 /// pieces, and a name after its words.
 #[total]
-pub fn terms(text: &str, options: &Options) -> Vec<Term> {
-    let mut out: Vec<Term> = Vec::new();
+pub fn terms(text: &str, options: &Options) -> Vec<Term>
+    ensures { specs.Fits 0 (length text.now) result }
+{
+    let mut out = Found { len: text.len(), high: 0, list: Vec::new() };
     // The name being read: where it starts and ends, how many words it has, and
     // how it is written with hyphens.
     let mut name = String::new();
@@ -233,25 +265,20 @@ pub fn terms(text: &str, options: &Options) -> Vec<Term> {
     while at < text.len() {
         let c = match char_at(text, at) {
             Some(c) => c,
-            None => return out,
+            None => break,
         };
         let next = at.saturating_add(c.len_utf8());
         if next <= at || next > text.len() {
-            return out;
+            break;
         }
         if !is_word(c) {
-            // A joint keeps the name open if a word follows at once.
-            let goes_on = words > 0
-                && is_joint(c)
-                && at == name_end
-                && match char_at(text, next) {
-                    Some(after) => is_word(after),
-                    None => false,
-                };
+            // One joint right after a word keeps the name open. If no word comes
+            // next, the character that does will close it.
+            let goes_on = words > 0 && is_joint(c) && at == name_end;
             if !goes_on && words > 0 {
                 if words > 1 && options.names {
                     let whole = core::mem::replace(&mut name, String::new());
-                    add(&mut out, text.len(), whole, name_start, name_end, Kind::Name, false);
+                    add(&mut out, whole, name_start, name_end, Kind::Name, false);
                 }
                 name = String::new();
                 words = 0;
@@ -271,7 +298,7 @@ pub fn terms(text: &str, options: &Options) -> Vec<Term> {
         } else {
             let end = word_end(text, at);
             if end <= at || end > text.len() {
-                return out;
+                break;
             }
             add_word(&mut out, text, at, end, options);
             if words == 0 {
@@ -297,7 +324,7 @@ pub fn terms(text: &str, options: &Options) -> Vec<Term> {
         }
     }
     if words > 1 && options.names {
-        add(&mut out, text.len(), name, name_start, name_end, Kind::Name, false);
+        add(&mut out, name, name_start, name_end, Kind::Name, false);
     }
-    out
+    out.into_list()
 }
