@@ -55,6 +55,14 @@ pub const MAX_TERM: usize = 100;
 /// The character at byte `at`, if one starts there.
 #[total]
 fn char_at(text: &str, at: usize) -> Option<char> {
+    match text.as_bytes().get(at) {
+        Some(&b) => {
+            if b < 128 {
+                return Some(b as char);
+            }
+        }
+        None => return None,
+    }
     match text.get(at..) {
         Some(rest) => rest.chars().next(),
         None => None,
@@ -119,6 +127,9 @@ fn push_lower(out: &mut String, c: char) {
 
 #[total]
 fn lower(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
     let mut out = String::new();
     for c in text.chars() {
         push_lower(&mut out, c);
