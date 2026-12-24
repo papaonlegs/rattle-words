@@ -22,7 +22,7 @@ for term in terms("Rattle_Journal's v0.3.0", &Options::all()).iter() {
     // term.text, term.kind, term.common, and the bytes term.start..term.end
 }
 
-likeness(&trigrams("jurnal"), &trigrams("journal")); // 533, of 1000
+likeness(&trigrams("jurnal"), &trigrams("journal")); // 666, of 1000
 ```
 
 What comes out, with names marked `=`, pieces `+`, and common words in brackets:
@@ -92,7 +92,7 @@ build, because the proof failed, and the tests caught the other nine.
 - Irregular forms don't meet ("wrote", "write"), and a few unrelated words do
   ("evening", "even").
 - `estimate_tokens` is a rule of thumb, and no model's tokeniser.
-- It split 3 MB of source and documents in 0.15 s on a 2024 Intel server.
+- It split 3 MB of source and documents in 0.15 s on a Xeon 8581C.
 
 ## Building
 
