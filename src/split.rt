@@ -308,7 +308,7 @@ pub fn terms(text: &str, options: &Options) -> Vec<Term>
             }
             at = next;
             // The rest of "it's" is no word of its own.
-            if is_apostrophe(c) && at > 1 && name_end.saturating_add(c.len_utf8()) == at {
+            if is_apostrophe(c) && name_end > 0 && name_end.saturating_add(c.len_utf8()) == at {
                 let end = word_end(text, at);
                 let ending = match text.get(at..end) {
                     Some(e) => is_clitic(lower(e).as_str()),
