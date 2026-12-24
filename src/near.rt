@@ -1,0 +1,66 @@
+//! How alike two words are, by the runs of three characters they share.
+
+use std::vec::Vec;
+
+/// The runs of three characters of a word, with two blanks before it and one
+/// after, sorted and without repeats. Each is one number, 21 bits a character.
+/// The start counts for more than the end, because typing errors and endings
+/// are mostly found later in a word.
+#[total]
+pub fn trigrams(word: &str) -> Vec<u64> {
+    let mut all: Vec<u64> = Vec::new();
+    let mut two: u64 = (32 << 21) | 32;
+    if word.len() == 0 {
+        return all;
+    }
+    for c in word.chars() {
+        two = push(&mut all, two, c as u64);
+    }
+    let _ = push(&mut all, two, 32);
+    all.sort();
+    let mut out: Vec<u64> = Vec::new();
+    for t in all {
+        let new = match out.last() {
+            Some(&last) => last != t,
+            None => true,
+        };
+        if new {
+            out.push(t);
+        }
+    }
+    out
+}
+
+/// Adds the run that ends in `c`, and gives the last two characters.
+#[total]
+fn push(all: &mut Vec<u64>, two: u64, c: u64) -> u64 {
+    let c = c & 0x1f_ffff;
+    all.push(((two & 0x3ff_ffff_ffff) << 21) | c);
+    ((two & 0x1f_ffff) << 21) | c
+}
+
+/// How much two sets of trigrams have in common, from 0 to 1000: twice the
+/// shared ones over all of both (Dice). Takes them as `trigrams` gives them.
+#[total]
+pub fn likeness(one: &Vec<u64>, other: &Vec<u64>) -> u32 {
+    let mut shared: u64 = 0;
+    let mut i: usize = 0;
+    let mut j: usize = 0;
+    while i < one.len() && j < other.len() {
+        if one[i] == other[j] {
+            shared = shared.saturating_add(1);
+            i += 1;
+            j += 1;
+        } else if one[i] < other[j] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    let both = (one.len() as u64).saturating_add(other.len() as u64);
+    if both == 0 {
+        return 0;
+    }
+    let part = shared.saturating_mul(2000) / both;
+    if part > 1000 { 1000 } else { part as u32 }
+}

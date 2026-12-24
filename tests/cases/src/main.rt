@@ -1,0 +1,304 @@
+//! Self-checking tests for rattle_words. Exits non-zero if anything fails.
+
+#![targets("x86_64-linux")]
+
+use std::string::String;
+use std::vec::Vec;
+
+use rattle_words::{Kind, MAX_TERM, Options, Term, estimate_tokens, is_common, likeness, stem, terms, trigrams};
+
+#[derive(Drop)]
+struct Tally {
+    passed: u32,
+    failed: u32,
+}
+
+impl Tally {
+    #[unconfined]
+    fn check(&mut self, ok: bool, what: &str) {
+        println!("{} {}", if ok { "ok  " } else { "FAIL" }, what);
+        if ok {
+            self.passed = self.passed.saturating_add(1);
+        } else {
+            self.failed = self.failed.saturating_add(1);
+        }
+    }
+
+    /// The terms of `text`, written out, are `want`.
+    #[unconfined]
+    fn gives(&mut self, text: &str, want: &str) {
+        let got = shown(&terms(text, &Options::all()));
+        if got.as_str() != want {
+            println!("     got  {}\n     want {}", got, want);
+        }
+        self.check(got.as_str() == want, text);
+    }
+}
+
+/// Words as they are, common ones in brackets, pieces with a `+`, names with a `=`.
+fn shown(all: &Vec<Term>) -> String {
+    let mut out = String::new();
+    for term in all.iter() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        match term.kind {
+            Kind::Word => {
+                if term.common {
+                    out.push('(');
+                }
+            }
+            Kind::Piece => out.push('+'),
+            Kind::Name => out.push('='),
+        }
+        out.push_str(term.text.as_str());
+        if term.common {
+            out.push(')');
+        }
+    }
+    out
+}
+
+/// `start < end <= len`, ends that never go down, and both on characters.
+fn spans_hold(text: &str, all: &Vec<Term>) -> bool {
+    let mut last: usize = 0;
+    for term in all.iter() {
+        if term.start >= term.end || term.end > text.len() || term.end < last {
+            return false;
+        }
+        if text.get(term.start..term.end).is_none() || term.text.len() > MAX_TERM || term.text.is_empty() {
+            return false;
+        }
+        last = term.end;
+    }
+    true
+}
+
+/// Splits without looking at characters twice: a slow, separate version of
+/// the words alone, for ASCII text without apostrophes.
+fn naive(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut word = String::new();
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() {
+            word.push(c.to_ascii_lowercase());
+        } else if !word.is_empty() {
+            out.push(core::mem::replace(&mut word, String::new()));
+        }
+    }
+    if !word.is_empty() {
+        out.push(word);
+    }
+    out
+}
+
+#[derive(Drop)]
+struct Dice {
+    now: u64,
+}
+
+impl Dice {
+    fn roll(&mut self, sides: u64) -> u64 {
+        let mut x = self.now;
+        x = x ^ (x << 13);
+        x = x ^ (x >> 7);
+        x = x ^ (x << 17);
+        self.now = x;
+        if sides == 0 { 0 } else { x % sides }
+    }
+}
+
+const SCRAPS: [&str; 24] = [
+    "a", "Z", "store", "HTTP", "Server", "9", "0", "-", "_", ".", "..", "/", " ", "  ", "'", "\u{2019}", "s", "t", "é", "ß",
+    "日本", "\u{130}", "🙂", "\n",
+];
+
+fn scrap_text(dice: &mut Dice) -> String {
+    let mut out = String::new();
+    for _ in 0..dice.roll(30) {
+        match SCRAPS.get(dice.roll(24) as usize) {
+            Some(s) => out.push_str(*s),
+            None => {}
+        }
+    }
+    out
+}
+
+fn same_stem(words: &[&str]) -> bool {
+    match words.first() {
+        Some(first) => {
+            let want = stem(*first);
+            words.iter().all(|w| stem(*w) == want)
+        }
+        None => false,
+    }
+}
+
+#[unconfined]
+fn splitting(t: &mut Tally) {
+    println!("\nsplitting");
+    t.gives("", "");
+    t.gives(" .-_/ ", "");
+    t.gives("rattle_journal", "rattl journal =rattle-journal");
+    t.gives("rattle-journal", "rattl journal =rattle-journal");
+    t.gives("Rattle Journal", "rattl journal");
+    t.gives("store.snap.new.", "store snap new =store-snap-new");
+    t.gives("0.3.0 v0.3.0", "0 3 0 =0-3-0 v0 3 0 =0-3-0");
+    t.gives("v2 is", "v2 (is)");
+    t.gives("--or-burst PR #85", "(or) burst =or-burst pr 85");
+    t.gives("GitHub HTTPServer", "+git +hub github +http +server httpserver");
+    t.gives("iPhone PRs", "iphon pr");
+    t.gives("RattleJournal_x", "+rattl +journal rattlejournal x =rattlejournal-x");
+    t.gives("/home/me/work-dir/notes.md", "home (me) work dir =work-dir note md =notes-md");
+    t.gives("the store's kettles won\u{2019}t boil", "(the) store kettl won boil");
+    t.gives("a--b a_-b a- b", "(a) b (a) b (a) b");
+    t.gives("fe80fa56 c95-ab3", "fe80fa56 c95 ab3 =c95-ab3");
+    t.gives("Café ÜBER 日本語 x", "café über 日本語 x");
+    t.gives("end.Next", "end next =end-next");
+    t.gives("'s it's 'quoted'", "s (it) quot");
+}
+
+#[unconfined]
+fn options(t: &mut Tally) {
+    println!("\noptions");
+    let text = "the GitHub stores-list";
+    let none = Options { stem: false, common: false, pieces: false, names: false };
+    t.check(shown(&terms(text, &none)).as_str() == "github stores list", "all off: plain words only");
+    let plain = Options { stem: false, common: true, pieces: true, names: true };
+    t.check(shown(&terms(text, &plain)).as_str() == "(the) +git +hub github stores list =stores-list", "without stems, words are as written");
+}
+
+#[unconfined]
+fn lengths(t: &mut Tally) {
+    println!("\nlengths");
+    let mut long = String::new();
+    for _ in 0..MAX_TERM {
+        long.push('k');
+    }
+    t.check(terms(long.as_str(), &Options::all()).len() == 1, "a word of 100 bytes is a term");
+    long.push('k');
+    t.check(terms(long.as_str(), &Options::all()).is_empty(), "one of 101 is left out");
+    long.push_str("-end");
+    t.check(shown(&terms(long.as_str(), &Options::all())).as_str() == "end", "so is a name with one in it, but not its other words");
+}
+
+#[unconfined]
+fn spans(t: &mut Tally) {
+    println!("\nspans");
+    let text = "Say: Rattle_Journal's v0.3.0, GitHub!";
+    let mut cut = String::new();
+    for term in terms(text, &Options::all()).iter() {
+        cut.push_str(text.get(term.start..term.end).unwrap_or("?"));
+        cut.push('|');
+    }
+    t.check(cut.as_str() == "Say|Rattle|Journal|Rattle_Journal|v0|3|0|v0.3.0|Git|Hub|GitHub|", "each term's span is where it was written");
+    let mut dice = Dice { now: 88172645463325252 };
+    let mut good: u32 = 0;
+    let mut many: usize = 0;
+    for _ in 0..20000 {
+        let text = scrap_text(&mut dice);
+        let all = terms(text.as_str(), &Options::all());
+        many = many.saturating_add(all.len());
+        if spans_hold(text.as_str(), &all) {
+            good = good.saturating_add(1);
+        } else {
+            println!("     {:?}", text);
+        }
+    }
+    t.check(good == 20000 && many > 50000, "spans hold for 20,000 made-up texts");
+    let plain = Options { stem: false, common: true, pieces: false, names: false };
+    let mut same: u32 = 0;
+    for _ in 0..20000 {
+        let mut text = String::new();
+        for c in scrap_text(&mut dice).chars() {
+            if c.is_ascii() && c != '\'' {
+                text.push(c);
+            }
+        }
+        let got: Vec<String> = terms(text.as_str(), &plain).iter().map(|term| term.text.clone()).collect();
+        if got == naive(text.as_str()) {
+            same = same.saturating_add(1);
+        }
+    }
+    t.check(same == 20000, "and the words are those of a slow, separate version");
+}
+
+#[unconfined]
+fn stems(t: &mut Tally) {
+    println!("\nstems");
+    t.check(same_stem(&["merge", "merged", "merges", "merging"]), "merge, merged, merges, merging");
+    t.check(same_stem(&["stop", "stops", "stopped", "stopping"]), "stop, stopped, stopping");
+    t.check(same_stem(&["policy", "policies"]), "policy, policies");
+    t.check(same_stem(&["try", "tries", "tried", "trying"]), "try, tries, tried, trying");
+    t.check(same_stem(&["use", "uses", "used", "using"]), "use, uses, used, using");
+    t.check(same_stem(&["release", "released", "releases", "releasing"]), "release, released, releasing");
+    t.check(same_stem(&["add", "adds", "added", "adding"]), "add, adds, added, adding");
+    t.check(same_stem(&["call", "calls", "called", "calling"]), "call, called, calling");
+    t.check(same_stem(&["patch", "patches", "patched"]), "patch, patches, patched");
+    t.check(same_stem(&["box", "boxes", "boxed"]), "box, boxes, boxed");
+    t.check(same_stem(&["pass", "passes", "passed", "passing"]), "pass, passes, passed, passing");
+    t.check(same_stem(&["need", "needs", "needed"]), "need, needs, needed");
+    t.check(same_stem(&["note", "notes", "noted", "noting"]), "note, notes, noted, noting");
+    t.check(same_stem(&["size", "sizes", "sized", "sizing"]) && same_stem(&["code", "codes", "coded", "coding"]), "size and code likewise");
+    t.check(same_stem(&["queue", "queues", "queued"]) && same_stem(&["write", "writes", "writing"]), "queue, queued; write, writing");
+    t.check(same_stem(&["control", "controlled"]) && same_stem(&["install", "installs", "installed"]), "control, controlled; install, installed");
+    t.check(same_stem(&["embed", "embeds", "embedded", "embedding"]) && same_stem(&["status", "statuses"]), "embed, embedding; status, statuses");
+    t.check(same_stem(&["pr", "prs"]) && same_stem(&["api", "apis"]) && same_stem(&["id", "ids"]) && same_stem(&["url", "urls"]), "pr, prs; api, apis; id, ids; url, urls");
+    let differ = [("note", "not"), ("plane", "plan"), ("here", "her"), ("care", "car")];
+    t.check(differ.iter().all(|(a, b)| stem(*a) != stem(*b)), "note isn't not, plane isn't plan, here isn't her, care isn't car");
+    let apart = [("string", "str"), ("status", "statu"), ("this", "thi"), ("bus", "bu"), ("red", "r"), ("process", "proces"), ("speed", "spe")];
+    t.check(apart.iter().all(|(a, b)| stem(*a).as_str() != *b), "string, status, this, bus, red, process and speed keep their ends");
+    t.check(stem("sha256s").as_str() == "sha256s" && stem("cafés").as_str() == "cafés" && stem("").as_str() == "", "what isn't a to z stays as it is");
+    t.check(stem("evening") == stem("even"), "known: evening meets even");
+    t.check(is_common("the") && is_common("where") && !is_common("not") && !is_common("never") && !is_common(""), "the and where are common, not and never aren't");
+}
+
+/// Dice by the definition, looking at every pair.
+fn slow_likeness(one: &Vec<u64>, other: &Vec<u64>) -> u64 {
+    let mut shared: u64 = 0;
+    for a in one.iter() {
+        for b in other.iter() {
+            if a == b {
+                shared = shared.saturating_add(1);
+            }
+        }
+    }
+    let both = (one.len() as u64).saturating_add(other.len() as u64);
+    if both == 0 { 0 } else { shared.saturating_mul(2000) / both }
+}
+
+#[unconfined]
+fn near(t: &mut Tally) {
+    println!("\nlikeness");
+    let like = |a: &str, b: &str| likeness(&trigrams(a), &trigrams(b));
+    t.check(trigrams("").is_empty() && like("", "") == 0 && like("", "store") == 0, "nothing is like nothing");
+    t.check(trigrams("aaaa").len() == 4, "repeats count once");
+    t.check(like("journal", "journal") == 1000, "a word is wholly like itself");
+    t.check(like("jurnal", "journal") > 500 && like("jurnal", "journal") > like("jurnal", "burst"), "a typing error stays near");
+    t.check(like("abc", "xyz") == 0, "words with nothing in common are at 0");
+    let mut dice = Dice { now: 362436069 };
+    let mut same: u32 = 0;
+    for _ in 0..3000 {
+        let a = trigrams(scrap_text(&mut dice).as_str());
+        let b = trigrams(scrap_text(&mut dice).as_str());
+        if likeness(&a, &b) as u64 == slow_likeness(&a, &b) && likeness(&a, &b) == likeness(&b, &a) {
+            same = same.saturating_add(1);
+        }
+    }
+    t.check(same == 3000, "it agrees with the definition, both ways round");
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let mut t = Tally { passed: 0, failed: 0 };
+    splitting(&mut t);
+    options(&mut t);
+    lengths(&mut t);
+    spans(&mut t);
+    stems(&mut t);
+    near(&mut t);
+    println!("\ntokens");
+    t.check(estimate_tokens("") == 0 && estimate_tokens("abcd") == 1 && estimate_tokens("abcde") == 2 && estimate_tokens("日本") == 2, "four bytes of ASCII, or one other character, is a token");
+    println!("\n{}: {} of {} cases", if t.failed == 0 { "PASS" } else { "FAILED" }, t.passed, t.passed.saturating_add(t.failed));
+    if t.failed == 0 { 0 } else { 1 }
+}

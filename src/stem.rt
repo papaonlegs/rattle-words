@@ -1,0 +1,191 @@
+//! Endings of English words, and the words that say nothing.
+
+use std::string::String;
+
+#[total]
+fn is_vowel(b: u8) -> bool {
+    b == 97 || b == 101 || b == 105 || b == 111 || b == 117 || b == 121
+}
+
+/// Whether what is left without an ending is still a word's worth.
+#[total]
+fn is_root(word: &str) -> bool {
+    if word.len() < 2 {
+        return false;
+    }
+    for &b in word.as_bytes().iter() {
+        if is_vowel(b) {
+            return true;
+        }
+    }
+    false
+}
+
+#[total]
+fn with(front: &str, end: &str) -> String {
+    let mut out = String::from(front);
+    out.push_str(end);
+    out
+}
+
+/// How often a vowel is followed by a consonant: 0 in "tree", 1 in "note" and
+/// "merge", 2 in "release". Porter's measure of a word.
+#[total]
+fn beats(word: &str) -> usize {
+    let mut count: usize = 0;
+    let mut open = false;
+    for &b in word.as_bytes().iter() {
+        if is_vowel(b) {
+            open = true;
+        } else if open {
+            count = count.saturating_add(1);
+            open = false;
+        }
+    }
+    count
+}
+
+/// Whether a word is short in the way that keeps its final "e": one beat, and
+/// at its end a consonant, a vowel and a consonant, as in "not(e)" and "cod(e)".
+#[total]
+fn is_short(word: &str) -> bool {
+    let bytes = word.as_bytes();
+    let n = bytes.len();
+    if n < 3 || beats(word) != 1 {
+        return false;
+    }
+    let last = bytes[n - 1];
+    !is_vowel(bytes[n - 3]) && is_vowel(bytes[n - 2]) && !is_vowel(last) && last != 119 && last != 120
+}
+
+/// What "-ed" or "-ing" was added to: "stopp" to "stop", "not" to "note",
+/// "queu" to "queue"; "add", "call", "miss" and "buzz" stay.
+#[total]
+fn mend(word: &str) -> String {
+    let bytes = word.as_bytes();
+    let n = bytes.len();
+    if n >= 4 {
+        let last = bytes[n - 1];
+        if last == bytes[n - 2] && !is_vowel(last) && last != 108 && last != 115 && last != 122 {
+            match word.get(..n - 1) {
+                Some(w) => return String::from(w),
+                None => {}
+            }
+        }
+    }
+    if is_short(word) || (word.ends_with("u") && beats(word) == 0) {
+        return with(word, "e");
+    }
+    String::from(word)
+}
+
+/// Plurals: "policies" to "policy", "stores" to "store".
+#[total]
+fn singular(word: &str) -> String {
+    match word.strip_suffix("ies") {
+        Some(front) => return if front.len() >= 2 { with(front, "y") } else { String::from(word) },
+        None => {}
+    }
+    for end in ["sses", "shes", "ches", "xes", "zzes"].iter() {
+        if word.ends_with(*end) && word.len() > 4 {
+            return match word.strip_suffix("es") {
+                Some(front) => String::from(front),
+                None => String::from(word),
+            };
+        }
+    }
+    if word.ends_with("ss") || word.ends_with("us") || word.ends_with("is") {
+        return String::from(word);
+    }
+    match word.strip_suffix("s") {
+        Some(front) => String::from(front),
+        None => String::from(word),
+    }
+}
+
+/// "merged" and "merging" to "merg", "tried" to "try".
+#[total]
+fn present(word: &str) -> String {
+    match word.strip_suffix("ied") {
+        Some(front) => return if front.len() >= 2 { with(front, "y") } else { String::from(word) },
+        None => {}
+    }
+    if word.ends_with("eed") || word == "embed" {
+        return String::from(word);
+    }
+    for end in ["ed", "ing"].iter() {
+        match word.strip_suffix(*end) {
+            Some(front) => {
+                if is_root(front) {
+                    return mend(front);
+                }
+            }
+            None => {}
+        }
+    }
+    String::from(word)
+}
+
+/// An English word without its ending: plurals, "-ed", "-ing" and most final
+/// "e"s. Meant to give the forms of one word the same stem, which need not be a
+/// word itself ("merge", "merged" and "merging" give "merg"). Anything but
+/// lower-case a to z comes back as it is. Some unrelated words meet, such as
+/// "evening" and "even", and irregular forms such as "written" don't.
+#[total]
+pub fn stem(word: &str) -> String {
+    let mut vowels = false;
+    for &b in word.as_bytes().iter() {
+        if !b.is_ascii_lowercase() {
+            return String::from(word);
+        }
+        vowels = vowels || is_vowel(b);
+    }
+    for (from, to) in ODD.iter() {
+        if *from == word {
+            return String::from(*to);
+        }
+    }
+    if word.len() < 4 {
+        // "prs" and "vms", but not "bus" and "yes".
+        return if word.len() == 3 && !vowels { singular(word) } else { String::from(word) };
+    }
+    let one = singular(word);
+    let plain = present(one.as_str());
+    match plain.as_str().strip_suffix("e") {
+        Some(front) => {
+            if beats(front) > 0 && !is_short(front) {
+                return String::from(front);
+            }
+        }
+        None => {}
+    }
+    if plain.as_str().ends_with("ll") && beats(plain.as_str()) > 1 {
+        match plain.as_str().strip_suffix("l") {
+            Some(front) => return String::from(front),
+            None => {}
+        }
+    }
+    plain
+}
+
+/// Words the rules get wrong, and that notes about code are full of.
+const ODD: [(&str, &str); 5] = [("use", "us"), ("uses", "us"), ("ids", "id"), ("apis", "api"), ("clis", "cli")];
+
+const COMMON: [&str; 62] = [
+    "a", "about", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "can", "could", "did", "do", "does",
+    "for", "from", "had", "has", "have", "how", "i", "if", "in", "into", "is", "it", "its", "of", "on", "or", "our", "so",
+    "than", "that", "the", "their", "them", "then", "there", "these", "they", "this", "those", "to", "was", "we", "were",
+    "what", "when", "where", "which", "who", "why", "will", "with", "would", "you", "your", "me",
+];
+
+/// Whether a lower-case word is one of the 62 most empty ones in English. "Not",
+/// "no" and "never" aren't among them.
+#[total]
+pub fn is_common(word: &str) -> bool {
+    for one in COMMON.iter() {
+        if *one == word {
+            return true;
+        }
+    }
+    false
+}

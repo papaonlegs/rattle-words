@@ -1,0 +1,35 @@
+//! Text into search terms, for text that talks about code.
+//!
+//! `terms` splits a text into lower-case words, and says where each came from.
+//! Names keep their parts and are also given whole, so `rattle_journal`,
+//! `rattle-journal` and "rattle journal" find each other. Plain English words
+//! lose their endings, so "merged" finds "merging". `trigrams` and `likeness`
+//! find a word's nearest neighbours. Nothing here does any IO.
+
+#![targets("x86_64-linux")]
+#![total(derives)]
+
+mod near;
+mod split;
+mod stem;
+
+pub use near::{likeness, trigrams};
+pub use split::{Kind, MAX_TERM, Options, Term, terms};
+pub use stem::{is_common, stem};
+
+/// About how many tokens a language model would count. A rule of thumb, one
+/// token for four bytes of ASCII and one for every other character, rounded up.
+/// It is not any model's tokeniser, and can be off by a third.
+#[total]
+pub fn estimate_tokens(text: &str) -> usize {
+    let mut ascii: usize = 0;
+    let mut other: usize = 0;
+    for c in text.chars() {
+        if c.is_ascii() {
+            ascii = ascii.saturating_add(1);
+        } else {
+            other = other.saturating_add(1);
+        }
+    }
+    (ascii / 4).saturating_add(if ascii % 4 == 0 { 0 } else { 1 }).saturating_add(other)
+}
