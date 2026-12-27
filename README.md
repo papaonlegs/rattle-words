@@ -47,7 +47,6 @@ What comes out, with names marked `=`, pieces `+`, and common words in brackets:
 | `is_common(word)` | Whether it is one of 62 words like "the" |
 | `trigrams(word)`, `likeness(a, b)` | How alike two words are, from 0 to 1000 |
 | `estimate_tokens(text)` | About how many tokens a language model would count |
-
 | `RULES` | A number that goes up when the same text may give other terms |
 
 **Index and query with the same options.** A search should ask for the `Word`s,
@@ -83,7 +82,7 @@ piece `git`. The price is that a search that insists on every word doesn't find
 It is proved by a check at run time in the one function that adds a term. A term
 in the wrong place would be left out, and only the tests say that none is.
 
-**Tested:** everything about which words come out. `tests/cases` runs 65 cases,
+**Tested:** everything about which words come out. `tests/cases` runs 66 cases,
 among them 20,000 made-up texts whose spans are checked, 20,000 in ASCII against a
 second, slower splitter (whole words only), and `likeness` against its definition. Fifteen planted bugs were tried. Two did not
 build, because the proof failed, and the tests caught the other thirteen.

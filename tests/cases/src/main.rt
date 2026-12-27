@@ -159,6 +159,7 @@ fn splitting(t: &mut Tally) {
     t.gives("Café ÜBER 日本語 x", "café über 日本語 x");
     t.gives("end.Next", "end next =end-next");
     t.gives("'s it's 'quoted'", "s (it) quot");
+    t.gives("\u{2019}s store", "s store");
 }
 
 #[unconfined]
