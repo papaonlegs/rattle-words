@@ -167,6 +167,8 @@ fn without_spaces(t: &mut Tally) {
     println!("\nscripts without spaces");
     t.gives("金曜日", "+金 +曜 金曜 +日 曜日");
     t.gives("水", "水");
+    t.gives("東京's map, 東京\u{2019}s-x", "+東 +京 東京 map +東 +京 東京 x");
+    t.gives("東京-x 東京.金", "+東 +京 東京 x +東 +京 東京 金");
     t.gives("水 金曜。", "水 +金 +曜 金曜");
     t.gives("v2の会 moult金曜x", "v2 +の +会 の会 moult +金 +曜 金曜 x");
     t.gives("store.snap金.new-a", "store snap =store-snap 金 new (a) =new-a");

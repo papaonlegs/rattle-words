@@ -404,6 +404,8 @@ pub fn terms(text: &str, options: &Options) -> Vec<Term>
             if end <= at || end > text.len() {
                 break;
             }
+            // For the "s" of "東京's", which is no word of its own either.
+            name_end = end;
             at = end;
         } else {
             let end = word_end(text, at);
