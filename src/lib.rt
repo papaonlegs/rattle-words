@@ -4,7 +4,8 @@
 //! Names keep their parts and are also given whole, so `rattle_journal`,
 //! `rattle-journal` and "rattle journal" find each other. Plain English words
 //! lose their endings, so "merged" finds "merging". `trigrams` and `likeness`
-//! find a word's nearest neighbours. Nothing here does any IO.
+//! find a word's nearest neighbours. Text in scripts without spaces, such as
+//! Japanese, gives each two neighbouring characters. Nothing here does any IO.
 
 #![targets("x86_64-linux")]
 #![total(derives)]
@@ -19,7 +20,7 @@ pub use stem::{is_common, stem};
 
 /// Goes up when the same text may give other terms than before. An index that is
 /// kept on disk should keep this number, and be built again when it differs.
-pub const RULES: u32 = 2;
+pub const RULES: u32 = 3;
 
 /// About how many tokens a language model would count. A rule of thumb, one
 /// token for four bytes of ASCII and one for every other character, rounded up.

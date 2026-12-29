@@ -35,6 +35,7 @@ What comes out, with names marked `=`, pieces `+`, and common words in brackets:
 | `v0.3.0`, `0.3.0` | `0` `3` `0` `=0-3-0` |
 | `GitHub` | `+git` `+hub` `github` |
 | `--or-burst PR #85` | `(or)` `burst` `=or-burst` `pr` `85` |
+| `金曜日` | `+金` `+曜` `金曜` `+日` `曜日` |
 | `the store's kettles` | `(the)` `store` `kettl` |
 
 ## API
@@ -82,7 +83,7 @@ piece `git`. The price is that a search that insists on every word doesn't find
 It is proved by a check at run time in the one function that adds a term. A term
 in the wrong place would be left out, and only the tests say that none is.
 
-**Tested:** everything about which words come out. `tests/cases` runs 66 cases,
+**Tested:** everything about which words come out. `tests/cases` runs 79 cases,
 among them 20,000 made-up texts whose spans are checked, 20,000 in ASCII against a
 second, slower splitter (whole words only), and `likeness` against its definition. Fifteen planted bugs were tried. Two did not
 build, because the proof failed, and the tests caught the other thirteen.
@@ -90,9 +91,11 @@ build, because the proof failed, and the tests caught the other thirteen.
 ## Limits
 
 - Builds for x86-64 Linux only, as its `targets` line says.
-- English endings only. Text in other scripts is split at what isn't a letter or
-  digit, so a run of Chinese or Japanese is one long word, and Hindi words break
-  at some of their signs.
+- English endings only. Hindi words break at some of their signs.
+- Text in Chinese, Japanese, Korean, Thai, Lao, Khmer and Burmese isn't cut into
+  words, which would take a dictionary: each two neighbouring characters are a
+  term. So a word is found inside a sentence, and now and then a pair is found
+  that spans two words.
 - Accents are kept: "café" and "cafe" differ. So do the two ways Unicode has of
   writing an "é", because nothing is normalised, and the one with a separate
   accent is split there.
