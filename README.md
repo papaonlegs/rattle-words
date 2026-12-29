@@ -12,7 +12,7 @@ mean", and a rough token count. Pure and total; it does no IO.
 ## Use
 
 ```starlark
-bazel_dep(name = "rattle_words", version = "0.1.0")
+bazel_dep(name = "rattle_words", version = "0.2.0")
 ```
 
 ```rattle
@@ -85,8 +85,8 @@ in the wrong place would be left out, and only the tests say that none is.
 
 **Tested:** everything about which words come out. `tests/cases` runs 79 cases,
 among them 20,000 made-up texts whose spans are checked, 20,000 in ASCII against a
-second, slower splitter (whole words only), and `likeness` against its definition. Fifteen planted bugs were tried. Two did not
-build, because the proof failed, and the tests caught the other thirteen.
+second, slower splitter (whole words only), and `likeness` against its definition. Twenty-three planted bugs were tried. Two did
+not build, because the proof failed, and the tests caught the other twenty-one.
 
 ## Limits
 
