@@ -11,7 +11,8 @@ pub enum Kind {
     /// A word. A search should ask for these.
     Word,
     /// A part of a word written `LikeThis`: "like" and "this", beside the word
-    /// "likethis". It helps a search, and should not be required.
+    /// "likethis". Also a single character of a run in a script without spaces,
+    /// beside its pairs. It helps a search, and should not be required.
     Piece,
     /// A whole name of several words, such as `store.snap.new`, written with
     /// hyphens. Its words are given too. It helps, and should not be required.
@@ -85,7 +86,29 @@ fn is_apostrophe(c: char) -> bool {
     c == '\'' || c == '\u{2019}'
 }
 
-/// The end of the run of letters and digits that starts at `start`.
+/// Whether a letter belongs to a script that is written without spaces between
+/// words, or, like Korean, with endings that no space sets apart: Thai, Lao,
+/// Burmese, Khmer, kana, Han and Hangul.
+#[total]
+fn is_dense(c: char) -> bool {
+    let n = c as u32;
+    n >= 0xe00
+        && (n <= 0xeff
+            || (n >= 0x1000 && n <= 0x109f)
+            || (n >= 0x1780 && n <= 0x17ff)
+            || (n >= 0x3005 && n <= 0x3007)
+            || (n >= 0x3040 && n <= 0x30ff)
+            || (n >= 0x31f0 && n <= 0x31ff)
+            || (n >= 0x3400 && n <= 0x4dbf)
+            || (n >= 0x4e00 && n <= 0x9fff)
+            || (n >= 0xac00 && n <= 0xd7af)
+            || (n >= 0xf900 && n <= 0xfaff)
+            || (n >= 0xff66 && n <= 0xff9f)
+            || (n >= 0x20000 && n <= 0x3ffff))
+}
+
+/// The end of the run of letters and digits that starts at `start`. It stops
+/// where a script without spaces begins.
 #[total]
 fn word_end(text: &str, start: usize) -> usize {
     let mut at = start;
@@ -93,7 +116,7 @@ fn word_end(text: &str, start: usize) -> usize {
         match char_at(text, at) {
             Some(c) => {
                 let next = at.saturating_add(c.len_utf8());
-                if !is_word(c) || next <= at || next > text.len() {
+                if !is_word(c) || is_dense(c) || next <= at || next > text.len() {
                     return at;
                 }
                 at = next;
@@ -248,6 +271,46 @@ fn add_word(out: &mut Found, text: &str, start: usize, end: usize, options: &Opt
     add(out, term, start, end, Kind::Word, common);
 }
 
+/// Gives a run in a script without spaces, from `start` on, and returns its
+/// end. Nobody can tell its words apart without a dictionary, so each two
+/// neighbours are a word: "abc" gives "ab" and "bc", and is found by either.
+#[total]
+fn add_run(out: &mut Found, text: &str, start: usize, options: &Options) -> usize
+    ensures { out.new.len ≡ out.old.len }
+{
+    let mut before = start;
+    let mut at = start;
+    while at < text.len() {
+        let c = match char_at(text, at) {
+            Some(c) => c,
+            None => break,
+        };
+        let next = at.saturating_add(c.len_utf8());
+        if !is_word(c) || !is_dense(c) || next <= at || next > text.len() {
+            break;
+        }
+        let more = match char_at(text, next) {
+            Some(d) => is_word(d) && is_dense(d),
+            None => false,
+        };
+        let alone = before == at && !more;
+        if alone || options.pieces {
+            let mut one = String::new();
+            push_lower(&mut one, c);
+            add(out, one, at, next, if alone { Kind::Word } else { Kind::Piece }, false);
+        }
+        if before < at {
+            match text.get(before..next) {
+                Some(pair) => add(out, lower(pair), before, next, Kind::Word, false),
+                None => {}
+            }
+        }
+        before = at;
+        at = next;
+    }
+    at
+}
+
 /// Whether what stands after an apostrophe is an English ending, as in "it's"
 /// or "won't".
 #[total]
@@ -329,6 +392,21 @@ pub fn terms(text: &str, options: &Options) -> Vec<Term>
                     at = end;
                 }
             }
+        } else if is_dense(c) {
+            // Such a run is no part of a name.
+            if words > 1 && options.names {
+                let whole = core::mem::replace(&mut name, String::new());
+                add(&mut out, whole, name_start, name_end, Kind::Name, false);
+            }
+            name = String::new();
+            words = 0;
+            let end = add_run(&mut out, text, at, options);
+            if end <= at || end > text.len() {
+                break;
+            }
+            // For the "s" of "東京's", which is no word of its own either.
+            name_end = end;
+            at = end;
         } else {
             let end = word_end(text, at);
             if end <= at || end > text.len() {
